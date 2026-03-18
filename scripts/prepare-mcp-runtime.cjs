@@ -5,6 +5,7 @@ const projectRoot = path.resolve(__dirname, '..');
 const sourceNodeModulesDir = path.join(projectRoot, 'node_modules');
 const outputRootDir = path.join(projectRoot, 'dist', 'mcp-runtime');
 const outputNodeModulesDir = path.join(outputRootDir, 'node_modules');
+const ripgrepBinaryName = process.platform === 'win32' ? 'rg.exe' : 'rg';
 const runtimeRoots = [
   '@modelcontextprotocol/sdk',
   'p-limit',
@@ -14,12 +15,47 @@ function ensureDir(dirPath) {
   fs.mkdirSync(dirPath, { recursive: true });
 }
 
-function getPackageDir(packageName) {
-  const packageJsonPath = require.resolve(path.join(packageName, 'package.json'), {
-    paths: [projectRoot],
-  });
+function findPackageDirFromEntryPath(entryPath, packageName) {
+  let currentDir = path.dirname(entryPath);
 
-  return path.dirname(packageJsonPath);
+  while (true) {
+    const packageJsonPath = path.join(currentDir, 'package.json');
+
+    if (fs.existsSync(packageJsonPath)) {
+      try {
+        const manifest = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+        if (manifest.name === packageName) {
+          return currentDir;
+        }
+      } catch (error) {
+        // Ignore malformed manifest reads and continue walking up.
+      }
+    }
+
+    const parentDir = path.dirname(currentDir);
+    if (parentDir === currentDir) {
+      break;
+    }
+    currentDir = parentDir;
+  }
+
+  throw new Error(`Unable to locate package directory for "${packageName}" from "${entryPath}".`);
+}
+
+function getPackageDir(packageName) {
+  try {
+    const entryPath = require.resolve(packageName, { paths: [projectRoot] });
+    return findPackageDirFromEntryPath(entryPath, packageName);
+  } catch (resolveError) {
+    const directPackageDir = path.join(sourceNodeModulesDir, ...packageName.split('/'));
+    const directPackageJsonPath = path.join(directPackageDir, 'package.json');
+
+    if (fs.existsSync(directPackageJsonPath)) {
+      return directPackageDir;
+    }
+
+    throw resolveError;
+  }
 }
 
 function getOutputPackageDir(packageName) {
@@ -102,8 +138,13 @@ function prepareRuntimeDependencies() {
     }
   }
 
-  const ripgrepBinarySource = path.join(sourceNodeModulesDir, '@vscode', 'ripgrep', 'bin', 'rg.exe');
-  const ripgrepBinaryTarget = path.join(outputRootDir, 'rg.exe');
+  const ripgrepBinarySource = path.join(sourceNodeModulesDir, '@vscode', 'ripgrep', 'bin', ripgrepBinaryName);
+  const ripgrepBinaryTarget = path.join(outputRootDir, ripgrepBinaryName);
+
+  if (!fs.existsSync(ripgrepBinarySource)) {
+    throw new Error(`ripgrep binary not found: ${ripgrepBinarySource}`);
+  }
+
   fs.copyFileSync(ripgrepBinarySource, ripgrepBinaryTarget);
 
   console.log(`Prepared MCP runtime with ${visited.size} packages.`);

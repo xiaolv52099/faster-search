@@ -1,5 +1,6 @@
 import { spawn } from 'child_process';
 import { createRequire } from 'module';
+import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { SearchOptions, SearchResult, FileSearchOptions, SearchEngine, SearchInFilesOptions } from '@shared/types';
@@ -7,20 +8,51 @@ import { MAX_SEARCH_RESULTS, MAX_FILE_SIZE } from '@shared/constants';
 
 const require = createRequire(import.meta.url);
 const currentModuleDir = path.dirname(fileURLToPath(import.meta.url));
+const ripgrepBinaryName = process.platform === 'win32' ? 'rg.exe' : 'rg';
+
+function findPackageDirFromEntryPath(entryPath: string, packageName: string): string {
+  let currentDir = path.dirname(entryPath);
+
+  while (true) {
+    const packageJsonPath = path.join(currentDir, 'package.json');
+    if (fs.existsSync(packageJsonPath)) {
+      try {
+        const manifest = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8')) as { name?: string };
+        if (manifest.name === packageName) {
+          return currentDir;
+        }
+      } catch {
+        // Ignore malformed manifest reads and continue walking up.
+      }
+    }
+
+    const parentDir = path.dirname(currentDir);
+    if (parentDir === currentDir) {
+      break;
+    }
+
+    currentDir = parentDir;
+  }
+
+  throw new Error(`Unable to locate package directory for "${packageName}" from "${entryPath}"`);
+}
 
 // Get ripgrep binary path from @vscode/ripgrep
 function getRipgrepPath(): string {
   try {
-    const localRipgrepPath = path.join(currentModuleDir, 'rg.exe');
+    const localRipgrepPath = path.join(currentModuleDir, ripgrepBinaryName);
     try {
-      require('fs').accessSync(localRipgrepPath);
+      fs.accessSync(localRipgrepPath);
       return localRipgrepPath;
     } catch {
       // Fall back to the package-installed ripgrep binary in development.
     }
 
-    const ripgrepPackagePath = require.resolve('@vscode/ripgrep/package.json');
-    return path.join(path.dirname(ripgrepPackagePath), 'bin', 'rg.exe');
+    const ripgrepEntryPath = require.resolve('@vscode/ripgrep');
+    const ripgrepPackageDir = findPackageDirFromEntryPath(ripgrepEntryPath, '@vscode/ripgrep');
+    const installedRipgrepPath = path.join(ripgrepPackageDir, 'bin', ripgrepBinaryName);
+    fs.accessSync(installedRipgrepPath);
+    return installedRipgrepPath;
   } catch (error) {
     throw new Error('Failed to load ripgrep binary: ' + error);
   }

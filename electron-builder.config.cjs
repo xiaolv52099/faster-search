@@ -21,7 +21,7 @@ const config = {
     {
       from: 'dist/mcp-runtime',
       to: '.',
-      filter: ['node_modules/**/*', 'rg.exe'],
+      filter: ['node_modules/**/*', 'rg', 'rg.exe'],
     },
   ],
   win: {
