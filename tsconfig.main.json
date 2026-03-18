@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "dist/main",
+    "noEmit": false
+  },
+  "include": ["src/main/**/*", "src/core/**/*", "src/mcp/**/*", "src/shared/**/*"],
+  "exclude": ["src/renderer/**/*"]
+}

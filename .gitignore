@@ -1,0 +1,34 @@
+node_modules
+dist
+release
+.cache
+.tmp-mcp-test
+.tmp-mcp-test-*
+.claude
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment
+.env
+.env.local
+
+# Build
+*.tsbuildinfo
+
+# Release artifacts
+!release/
+release/*
+!release/FasterSearch Setup 0.1.0.exe
+!release/FasterSearch Setup 0.1.0.exe.blockmap
